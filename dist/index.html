@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#090b10">
+<title>Rewind — Every codebase has a story</title>
+<meta name="description" content="Watch a repository evolve, replay its commits, and explore the files and people behind each change.">
+<link rel="icon" href="./assets/rewind.svg">
+<link rel="preload" href="./assets/Inter_400Regular.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <button class="brand" aria-label="Rewind home" data-action="home"><img src="./assets/rewind.svg" alt=""><span>Rewind</span></button>
+    <i class="vline"></i>
+    <button id="repo" class="plain" aria-label="Select repository" data-menu="repo"></button>
+    <button id="branch" class="box" data-menu="branch"></button>
+    <div class="fill"></div>
+    <button id="search" class="plain" aria-label="Search files and commits" data-action="search" data-tip="Search (Ctrl K)"><i data-icon="search"></i><span>Search</span><kbd>⌘ K</kbd></button>
+    <i class="vline actionsplit"></i>
+    <button id="share" class="box" data-action="share" aria-label="Share replay"><i data-icon="share"></i><span>Share</span></button>
+    <button id="export" class="box primary" data-action="export" aria-label="Export"><i data-icon="download"></i><span>Export</span></button>
+    <button id="profile" aria-label="Profile" data-menu="profile"></button>
+  </header>
+  <nav id="rail" aria-label="Workspace">
+    <button class="current" data-action="replay" data-tip="Replay" aria-label="Replay"><i data-icon="graph"></i></button>
+    <button data-action="history" data-tip="Commit history" aria-label="Commit history"><i data-icon="history"></i></button>
+    <button data-action="people" data-tip="Contributors" aria-label="Contributors"><i data-icon="people"></i></button>
+    <button data-action="compare" data-tip="Compare versions" aria-label="Compare versions"><i data-icon="compare"></i></button>
+    <button data-action="stats" data-tip="Insights" aria-label="Insights"><i data-icon="bars"></i></button>
+    <div class="fill"></div>
+    <button data-action="settings" data-tip="Settings" aria-label="Settings"><i data-icon="settings"></i></button>
+    <button data-action="help" data-tip="Help & shortcuts" aria-label="Help and shortcuts"><i data-icon="help"></i></button>
+  </nav>
+  <main id="stage">
+    <canvas id="space" aria-label="Interactive repository map. Drag to move, scroll to zoom, or switch to tree view to browse files."></canvas>
+    <div id="tags"></div>
+    <button class="box" id="empty" data-action="clearFilter" hidden>No files match these filters. Show all folders</button>
+    <div id="tree" hidden></div>
+    <div class="summary">
+      <button id="date" aria-label="Jump to date" data-action="date"></button>
+      <div id="numbers"></div>
+    </div>
+    <div class="views">
+      <div class="segmented">
+        <button data-view="graph" class="selected" aria-label="Graph view"><i data-icon="graph"></i><span>Graph</span></button>
+        <button data-view="tree" aria-label="Tree view"><i data-icon="tree"></i><span>Tree</span></button>
+      </div>
+      <button class="box" data-menu="filters" data-tip="Display options" aria-label="Display options" id="filters"><i data-icon="sliders"></i></button>
+    </div>
+    <article id="commit"></article>
+    <div class="map-tools">
+      <div class="zoom">
+        <button data-action="in" aria-label="Zoom in" data-tip="Zoom in (+)"><i data-icon="plus"></i></button>
+        <button data-action="out" aria-label="Zoom out" data-tip="Zoom out (−)"><i data-icon="minus"></i></button>
+        <button data-action="fit" aria-label="Fit to view" data-tip="Fit to view (0)"><i data-icon="fit"></i></button>
+      </div>
+      <button data-action="full" id="full" aria-label="Focus mode" data-tip="Focus mode (F)"><i data-icon="full"></i></button>
+    </div>
+    <aside id="drawer" hidden></aside>
+  </main>
+  <footer id="player">
+    <div class="controls">
+      <button class="step" data-action="prev" aria-label="Previous commit" data-tip="Previous commit (←)"><i data-icon="prev"></i></button>
+      <button id="play" data-action="play" aria-label="Play" data-tip="Play (Space)"><i data-icon="play"></i></button>
+      <button class="step" data-action="next" aria-label="Next commit" data-tip="Next commit (→)"><i data-icon="next"></i></button>
+      <button class="speed" data-menu="speed" aria-label="Playback speed"></button>
+      <i class="vline"></i>
+      <button id="counter" class="plain" data-action="jump" aria-label="Jump to commit"></button>
+      <div class="fill"></div>
+      <button id="milestones" class="plain" data-menu="milestones" aria-label="Milestones"><i data-icon="flag"></i><span>Milestones</span><i data-icon="down"></i></button>
+      <button id="range" class="box" data-menu="range"></button>
+    </div>
+    <div id="timeline" tabindex="0" role="slider" aria-label="Repository timeline" aria-valuemin="1">
+      <canvas id="bars"></canvas>
+      <div id="flags"></div>
+      <div id="cursor"></div>
+      <div id="ticks"></div>
+    </div>
+  </footer>
+</div>
+<div id="menu" hidden></div>
+<div id="tip" role="tooltip" hidden></div>
+<div id="notice" role="status" hidden></div>
+<dialog id="modal"></dialog>
+<script src="./icons.js"></script>
+<script src="./history.js"></script>
+<script src="./graph.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>
