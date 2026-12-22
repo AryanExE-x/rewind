@@ -9,7 +9,7 @@ const projects=[
  {org:'rewind',slug:'dashboard',branches:['main','develop'],folders:['src','components','api','docs','assets','tests'],seed:72,focus:758,total:1236,headline:'Add smooth playback between commits',explanation:'The player now interpolates the graph between commits. New files fade in and contributors move to the folders they changed.',marks:['First prototype','GitHub import','Graph playback','File explorer','Public beta','Rewind 1.0']},
  {org:'studio',slug:'relay',branches:['main','staging'],folders:['app','ui','server','content','tools','sdk'],seed:88,focus:509,total:875,headline:'Sync context across workspaces',explanation:'Context is now stored per workspace and retrieved when a new conversation begins. This lets collaborators pick up where the previous session ended.',marks:['First prototype','Context engine','Team spaces','New editor','API launch','Relay 1.0']}
 ];
-const colors=['#398bff','#a87aff','#22d6b4','#ffa747','#fc699e','#43cfff'];
+const colors=['#8ea2ff','#b9a3f2','#5fd99a','#d9c06a','#f08a7e','#6ec9d6'];
 const groupSizes=[374,216,209,160,118,83];
 const subtitles=[
  ['next','router','server','compiler','client','cache','build','image','auth','runtime','shared','config','middleware','dev','render','telemetry','navigation','font','plugins','utils'],

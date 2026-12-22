@@ -1,0 +1,15 @@
+{
+  "name": "rewind",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node --check server.js",
+    "lint": "node --check server.js && node --check dist/app.js && node --check dist/graph.js && node --check dist/history.js && node --check dist/icons.js"
+  },
+  "dependencies": {
+    "express": "^5.3.0"
+  }
+}

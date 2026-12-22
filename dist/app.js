@@ -7,6 +7,19 @@ let id=param('commit',repo.total)||repo.focus, playing=false, speed=1, period=0,
 let options={people:true,labels:true,links:true,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,hidden:[],loop:false};
 let menuName='', panel='', expanded=new Set(), noticeTimer=0, exportJob=null;
 const graph=new Constellation($('#space'),$('#tags')),modal=$('#modal'),drawer=$('#drawer'),menu=$('#menu'),timeline=$('#timeline');
+function syncZoomUI(){
+ const zr=$('#zoomReadout'),zh=$('#zoomHint');
+ const pct=Math.round(graph.scale*100);
+ const tilesMode=graph.tileFade()>0.15;
+ if(zr){
+   zr.dataset.mode=tilesMode?'tiles':'graph';
+   const val=zr.querySelector('.zr-val');
+   if(val)val.textContent=pct+'%';
+   zr.setAttribute('aria-label',tilesMode?`Tile view at ${pct}%, click to reset`:`Zoom ${pct}%, click to reset`);
+ }
+ if(zh)zh.classList.toggle('is-hidden',graph.scale>1.14||view!=='graph');
+}
+graph.onzoom=syncZoomUI;
 const curr=()=>repo.commits[id], byId=i=>repo.commits[i],currentBranch=()=>repo.project.branches[repo.branch];
 function openRepo(r,b=0){
  pause();closePanel();repo=buildHistory(r,b);id=repo.focus;period=0;start=1;end=repo.total;
@@ -26,15 +39,21 @@ function redraw(){
  const c=curr();
  $('#date').innerHTML=dateText(c.day)+icon('down');
  $('#numbers').innerHTML=`<button data-action="history">${icon('commit',17)}<b>${num(c.id)}</b> commit${c.id===1?"":"s"}</button><button data-view="tree">${icon('file',15)}<b>${num(c.fileCount)}</b> file${c.fileCount===1?"":"s"}</button><button data-action="people">${icon('people',16)}<b>${c.userCount}</b> contributor${c.userCount===1?"":"s"}</button>`;
+ const fileChips=c.changed.slice(0,3).map(f=>{
+   const name=f.path.split('/').pop(),isNew=f.born===c.id;
+   return `<button class="cf-chip ${isNew?'is-new':''}" data-file="${f.id}" data-tip="${f.path}"><i style="background:${colors[f.g]}"></i><span>${isNew?'+ ':''}${name}</span></button>`;
+ }).join('')+(c.changed.length>3?`<button class="cf-more" data-detail="${id}">+${c.changed.length-3}</button>`:'');
  $('#commit').innerHTML=`<div class="commit-top"><button class="author" data-user="${c.author}">${face(c.author,27)}${people[c.author]}</button><span class="fill"></span><button class="sha" data-copy="${c.sha}" data-tip="Copy commit hash">${c.sha}${icon('copy',14)}</button></div>
  <button class="message" data-detail="${id}" title="${c.title}">${c.title}</button>
- <div class="commit-foot"><button data-detail="${id}">${c.changed.length} file${c.changed.length!==1?'s':''} changed</button>${diffText(c)}<span class="fill"></span><button class="explain" data-detail="${id}">${icon('sparkle',16)} Explain</button></div>`;
+ <div class="commit-files">${fileChips}</div>
+ <div class="commit-foot"><button data-detail="${id}">${c.changed.length} file${c.changed.length!==1?'s':''} changed</button>${diffText(c)}<span class="fill"></span><button class="explain" data-detail="${id}">Summary ${icon('right',13)}</button></div>`;
  $('#counter').innerHTML=`${icon('commit',19)}<strong><span class="countlabel">Commit </span>${num(id)}</strong> / ${num(repo.total)}`;
  $('[data-action="prev"]').disabled=id<=start;$('[data-action="next"]').disabled=id>=end;
  $('#filters').classList.toggle('filtered',!!options.hidden.length||!options.people||!options.labels||!options.links);
  graph.hover=null;
  $('#empty').hidden=view==='tree'||c.counts.some((n,g)=>n&&!options.hidden.includes(g));
  if(view==='tree')renderTree();else graph.set(c,options);
+ syncZoomUI();
  paintTimeline();
 }
 function diffText(c){return `<span class="add">+${num(c.additions)}</span><span class="del">−${num(c.deletions)}</span>`}
@@ -55,11 +74,10 @@ function paintTimeline(){
    vals.push(repo.daily.slice(low,high).reduce((s,d)=>s+d,0)/(high-low));
  }
  const max=Math.max(1,...vals);
- const paint=ctx.createLinearGradient(0,0,0,h);paint.addColorStop(0,'#59adff');paint.addColorStop(1,'#2268df');
  for(let i=0;i<n;i++){
-   const x=Math.round(i*w/n),bar=Math.max(2,Math.round((vals[i]/max)*(.91*h-3)+3));
-   ctx.fillStyle=x<w*ratio?paint:'#3c4353';
-   ctx.beginPath();ctx.roundRect(x,h-bar,Math.max(1.5,Math.round((i+1)*w/n)-x-1.6),bar,1);ctx.fill();
+   const x=Math.round(i*w/n),bar=Math.max(2,Math.round((vals[i]/max)*(.9*h-3)+3));
+   ctx.fillStyle=x<w*ratio?'#8ea2ff':'#2f2d29';
+   ctx.beginPath();ctx.roundRect(x,h-bar,Math.max(1.5,Math.round((i+1)*w/n)-x-1.6),bar,1.5);ctx.fill();
  }
  $('#cursor').style.left=ratio*100+'%';
  $('#flags').innerHTML=repo.marks.filter(m=>m.id>=start&&m.id<=end).map(m=>`<button style="left:${fraction(m.id)*100}%" class="${m.id<=id?'past':''}" data-goto="${m.id}" data-tip="${m.name} · ${dateText(byId(m.id).day,true)}" aria-label="${m.name}"></button>`).join('');
@@ -111,13 +129,17 @@ function tick(t){
  if(!document.hidden&&!modal.open){
    if(playing){
     elapsed+=Math.min(t-last,250)*speed;last=t;
-    if(elapsed>460){
-      const inc=Math.floor(elapsed/460);
-      elapsed%=460;seek(Math.min(end,id+inc),false);
+    const stepMs=1350;
+    if(elapsed>=stepMs){
+      const inc=Math.floor(elapsed/stepMs);
+      elapsed%=stepMs;seek(Math.min(end,id+inc),false);
       if(id===end){if(options.loop)seek(start,false);else pause()}
     }
    }
-   if(view==='graph'&&options.motion&&t-rendered>32&&!scrubbing&&!drag){graph.frame(t);rendered=t}
+   if(view==='graph'&&!scrubbing){
+     if(panDirty){panDirty=false;graph.redraw();rendered=t}
+     else if(options.motion){graph.frame(t);rendered=t}
+   }
  }
  requestAnimationFrame(tick);
 }
@@ -145,7 +167,7 @@ function renderTree(){
  $('#tree').innerHTML=html;
 }
 initialize();requestAnimationFrame(tick);
-if(!navigator.platform.includes('Mac'))$('#search kbd').textContent='Ctrl K';
+if(!navigator.platform.includes('Mac'))$('#search kbd').textContent='Ctrl';
 new ResizeObserver(()=>{if(view==='graph')graph.resize();paintTimeline()}).observe($('#stage'));
 
 
@@ -187,7 +209,7 @@ function showMenu(button){
   repo:()=>smallTitle('Sample repositories')+projects.map((r,i)=>option('repo',i,icon('github')+r.org+' / '+r.slug,i===repo.projectIndex)).join('')+'<hr>'+option('action','about',icon('help')+'About sample data'),
   branch:()=>smallTitle('Switch branch')+repo.project.branches.map((b,i)=>option('branch',i,icon('branch',16)+b,repo.branch===i)).join(''),
   profile:()=>`<div class="item">${face(0,36)}<span>Demo profile<small>Rewind workspace</small></span></div><hr>`+option('action','settings',icon('settings')+'Settings')+option('action','help',icon('help')+'Help & shortcuts'),
-  speed:()=>smallTitle('Playback speed')+[.5,1,2,5,10,30].map(s=>option('speed',s,s+'x',s===speed)).join(''),
+  speed:()=>smallTitle('Playback speed')+[.25,.5,1,2,5,10].map(s=>option('speed',s,s+'x',s===speed)).join(''),
   range:()=>smallTitle('Timeline range')+[0,90,30,7].map(n=>option('period',n,n?n+' days':'All time',period===n)).join(''),
   milestones:()=>smallTitle('Milestones')+repo.marks.map(m=>option('goto',m.id,icon('flag',16)+`<span>${m.name}<span class="detail">${dateText(byId(m.id).day,true)}</span></span>`,m.id===id)).join(''),
   filters:()=>smallTitle('Show on graph')+toggleSetting('labels','Folder labels')+toggleSetting('people','Contributors')+toggleSetting('links','Dependency links')+'<hr>'+smallTitle('Folders')+
@@ -226,7 +248,7 @@ function detail(n){
  side('history','Commit details','commit',`<div class="row"><button data-user="${c.author}">${face(c.author,30)}${people[c.author]}</button><span class="fill"></span><button class="sha" data-copy="${c.sha}">${c.sha} ${icon('copy',14)}</button></div>
  <div style="margin:19px 0 6px"><h2>${c.title}</h2></div><span class="muted">${dateText(c.day)} · Commit ${num(c.id)}</span>
  ${n!==id?`<button class="box primary wide" data-goto="${n}">View in replay</button>`:''}
- <div class="note"><div class="row">${icon('sparkle',17)} Commit explanation <span class="fill"></span><span class="muted">AI preview</span></div><p>${c.desc}</p></div>
+ <div class="note"><div class="row">${icon('commit',15)} Commit summary</div><p>${c.desc}</p></div>
  <div class="row"><h3>${c.changed.length} files changed</h3><span class="fill"></span>${diffText(c)}</div><hr>
  ${c.changed.map(f=>fileItem(f,f.born===n?'Added':'Modified')).join('')}
  <button data-action="history" class="box wide">All commits</button>`);
@@ -239,10 +261,11 @@ function fileDetails(idx){
  <button class="box wide" data-goto="${file.born}">Show first appearance</button>
  ${future?'<p>This file appears later in the replay.</p>':smallTitle('Revision history')+list.reverse().map(i=>commitItem(byId(i))).join('')}`);
 }
-function openFolder(g){
+function openFolder(g,initialFilter=''){
  const n=curr().counts[g],group=repo.groups[g];
  side('folder',group.name,'folder',`<div class="row"><h3>${num(n)} files</h3><span class="fill"></span><button class="box" data-isolate="${g}">${options.hidden.length===5&&!options.hidden.includes(g)?'Show all folders':'Isolate folder'}</button></div><hr><input id="fileFilter" type="search" placeholder="Filter files…" aria-label="Filter files"><div id="folderFiles"></div>`);
  const input=$('#fileFilter'),list=group.files.slice(0,n).sort((a,b)=>a.path.localeCompare(b.path));
+ input.value=initialFilter;
  input.oninput=()=>$('#folderFiles').innerHTML=list.filter(f=>f.path.toLowerCase().includes(input.value.toLowerCase())).map(f=>fileItem(f)).join('')||'<p>No matching files.</p>';input.oninput();
 }
 function historyPanel(){
@@ -363,25 +386,25 @@ function makeStudio(){
  scene.load(repo);scene.background();
  function draw(c,title,progress){
    scene.set(c,{...options,hidden:[],labels:true,people:true,links:true,motion:true});
-   ctx.fillStyle='#070a11';ctx.fillRect(0,0,1280,720);
+   ctx.fillStyle='#161513';ctx.fillRect(0,0,1280,720);
    ctx.drawImage(scene.canvas,0,0);
-   ctx.font='15px Inter';ctx.textAlign='center';ctx.textBaseline='middle';
+   ctx.font='700 13px "Schibsted Grotesk", sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
    for(const g of repo.groups){
     if(!c.counts[g.g])continue;
-    const p=scene.groups[g.g].root,x=p.x,y=p.y+24,hw=ctx.measureText(g.name).width/2+14;
-    ctx.beginPath();ctx.roundRect(x-hw,y-15,hw*2,30,8);ctx.fillStyle='#0c1019';ctx.fill();ctx.strokeStyle=g.color;ctx.stroke();ctx.fillStyle='white';ctx.fillText(g.name,x,y);
+    const p=scene.groups[g.g].root,x=p.x,y=p.y+26,hw=ctx.measureText(g.name).width/2+13;
+    ctx.beginPath();ctx.roundRect(x-hw,y-13,hw*2,26,6);ctx.fillStyle='#1e1d1b';ctx.fill();ctx.strokeStyle=g.color;ctx.lineWidth=1.4;ctx.stroke();ctx.fillStyle='#e6e2da';ctx.fillText(g.name,x,y);
    }
    const photo=graph.portraitImage;
    if(photo.complete&&photo.naturalWidth)for(const {p,person,g} of scene.pins){
       const v=photo.naturalWidth/3;
-      ctx.save();ctx.beginPath();ctx.arc(p.x,p.y,17,0,Math.PI*2);ctx.strokeStyle=colors[g];ctx.lineWidth=4;ctx.stroke();ctx.clip();ctx.drawImage(photo,person%3*v,Math.floor((person%9)/3)*v,v,v,p.x-17,p.y-17,34,34);ctx.restore();
+      ctx.save();ctx.beginPath();ctx.arc(p.x,p.y,17,0,Math.PI*2);ctx.fillStyle='#161513';ctx.fill();ctx.strokeStyle=colors[g];ctx.lineWidth=3;ctx.stroke();ctx.clip();ctx.drawImage(photo,person%3*v,Math.floor((person%9)/3)*v,v,v,p.x-15,p.y-15,30,30);ctx.restore();
    }
-   ctx.textAlign='left';ctx.font='700 23px Inter';ctx.fillStyle='#fff';ctx.fillText(repo.project.org+' / '+repo.project.slug,36,36);
-   ctx.font='16px Inter';ctx.fillStyle='#adb6c9';ctx.fillText(currentBranch()+'   ·   Sample replay',36,68);
-   ctx.fillStyle='#111622';ctx.fillRect(0,584,1280,136);ctx.fillStyle='#579cff';ctx.fillRect(0,584,1280*progress,4);
-   ctx.font='700 29px Inter';ctx.fillStyle='white';ctx.fillText(title,36,637);
-   ctx.font='18px Inter';ctx.fillStyle='#a7b5cd';ctx.fillText(dateText(c.day)+'    /    '+num(c.id)+' commits    /    '+num(c.fileCount)+' files    /    '+c.userCount+' contributors',36,681);
-   ctx.textAlign='right';ctx.font='700 26px Inter';ctx.fillStyle='#5e9aff';ctx.fillText('Rewind',1244,659);
+   ctx.textAlign='left';ctx.font='800 22px "Schibsted Grotesk", sans-serif';ctx.fillStyle='#e6e2da';ctx.fillText(repo.project.org+' / '+repo.project.slug,34,34);
+   ctx.font='500 15px "Schibsted Grotesk", sans-serif';ctx.fillStyle='#9a958b';ctx.fillText(currentBranch()+'   ·   Sample replay',34,64);
+   ctx.fillStyle='#121110';ctx.fillRect(0,584,1280,136);ctx.fillStyle='rgba(255,255,255,0.09)';ctx.fillRect(0,584,1280,1);ctx.fillStyle='#d9c06a';ctx.fillRect(0,584,1280*progress,3);
+   ctx.font='800 28px "Schibsted Grotesk", sans-serif';ctx.fillStyle='#e6e2da';ctx.fillText(title,34,637);
+   ctx.font='500 15px "Red Hat Mono", monospace';ctx.fillStyle='#9a958b';ctx.fillText(dateText(c.day)+'  ·  '+num(c.id)+' commits  ·  '+num(c.fileCount)+' files  ·  '+c.userCount+' contributors',34,680);
+   ctx.textAlign='right';ctx.font='800 22px "Schibsted Grotesk", sans-serif';ctx.fillStyle='#d9c06a';ctx.fillText('REWIND',1246,659);
  }
  return {frame,draw};
 }
@@ -514,10 +537,14 @@ document.addEventListener('keydown',e=>{
  if(e.target===timeline){if(key==='home')go(start);if(key==='end')go(end)}
 });
 const space=$('#space'),pointers=new Map();
-let drag=null,pinch=0,panFrame=0;
+let drag=null,pinch=0,panFrame=0,panDirty=false;
+function endDrag(){
+ pointers.clear();drag=null;pinch=0;space.classList.remove('drag');
+}
 function schedulePan(){
-  if(panFrame)return;
-  panFrame=requestAnimationFrame(()=>{panFrame=0;graph.redraw()});
+ if(options.motion&&view==='graph'){panDirty=true;return}
+ if(panFrame)return;
+ panFrame=requestAnimationFrame(()=>{panFrame=0;graph.redraw()});
 }
 function local(e){const r=space.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}}
 function distance(){const [a,b]=[...pointers.values()];return Math.hypot(a.x-b.x,a.y-b.y)}
@@ -527,7 +554,8 @@ space.addEventListener('wheel',e=>{
 },{passive:false});
 space.onpointerdown=e=>{
  if(e.button!==0)return;
- hideTip();closeMenu();graph.hover=null;space.setPointerCapture(e.pointerId);
+ hideTip();closeMenu();graph.hover=null;
+ try{space.setPointerCapture(e.pointerId)}catch{}
  const p=local(e);pointers.set(e.pointerId,p);
  if(pointers.size===2){pinch=distance();drag=null;return}
  drag={...p,tx:graph.tx,ty:graph.ty,moved:false};space.classList.add('drag');
@@ -544,18 +572,29 @@ space.onpointermove=e=>{
  }
  if(e.pointerType==='touch'||menuName)return;
  const target=graph.nearest(p.x,p.y);
+ const prevId=graph.hover?.file?.id??-1;
  graph.hover=target;space.style.cursor=target?'pointer':'grab';
- if(target)showTip(target.file.path,e.clientX,e.clientY-8);else hideTip();
- if(!options.motion)graph.frame(performance.now());
+ if(target){
+   const revs=target.file.changes.filter(cid=>cid<=id).length;
+   const status=target.file.born===id?'new':revs>0?`${revs} rev${revs===1?'':'s'}`:'';
+   showTip(target.isTile&&status?`${target.file.path} · ${status}`:target.file.path,e.clientX,e.clientY-8);
+ }else hideTip();
+ const nextId=target?.file?.id??-1;
+ if(prevId!==nextId)graph.redraw();
+ else if(!options.motion)graph.frame(performance.now());
 };
-space.onpointerleave=()=>{graph.hover=null;hideTip();if(!options.motion)graph.frame(performance.now())};
+space.onpointerleave=()=>{const had=!!graph.hover;graph.hover=null;hideTip();if(had)graph.redraw();else if(!options.motion)graph.frame(performance.now())};
 space.onpointercancel=space.onpointerup=e=>{
- pointers.delete(e.pointerId);space.classList.remove('drag');
+ pointers.delete(e.pointerId);if(!pointers.size)space.classList.remove('drag');
  if(drag&&!drag.moved&&e.type==='pointerup'){
   const t=graph.nearest(drag.x,drag.y);if(t)fileDetails(t.file.id);else closePanel();
  }
- drag=null;
+ drag=null;pinch=0;
 };
+space.addEventListener('lostpointercapture',e=>{
+ pointers.delete(e.pointerId);if(!pointers.size)endDrag();
+});
+window.addEventListener('blur',endDrag);
 let scrubbing=false,pendingScrub=0,scrubFrame=0;
 function timeAt(e){
  const rect=timeline.getBoundingClientRect(),[a,b]=rangeBounds(),p=clamp((e.clientX-rect.left)/rect.width,0,1),d=a+(b-a+1)*p;

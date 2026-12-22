@@ -3,22 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#090b10">
+<meta name="theme-color" content="#161513">
 <title>Rewind — Every codebase has a story</title>
 <meta name="description" content="Watch a repository evolve, replay its commits, and explore the files and people behind each change.">
 <link rel="icon" href="./assets/rewind.svg">
-<link rel="preload" href="./assets/Inter_400Regular.woff" as="font" type="font/woff" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Mono:wght@400;500;600&family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="./style.css">
 </head>
 <body>
 <div id="app">
   <header id="top">
-    <button class="brand" aria-label="Rewind home" data-action="home"><img src="./assets/rewind.svg" alt=""><span>Rewind</span></button>
+    <button class="brand" aria-label="Rewind home" data-action="home"><span class="brand-mark"><img src="./assets/rewind.svg" alt=""></span><span>Rewind</span></button>
     <i class="vline"></i>
     <button id="repo" class="plain" aria-label="Select repository" data-menu="repo"></button>
     <button id="branch" class="box" data-menu="branch"></button>
     <div class="fill"></div>
-    <button id="search" class="plain" aria-label="Search files and commits" data-action="search" data-tip="Search (Ctrl K)"><i data-icon="search"></i><span>Search</span><kbd>⌘ K</kbd></button>
+    <button id="search" class="plain" aria-label="Search files and commits" data-action="search" data-tip="Search (Ctrl K)"><i data-icon="search"></i><span>Search</span><kbd>⌘</kbd><kbd>K</kbd></button>
     <i class="vline actionsplit"></i>
     <button id="share" class="box" data-action="share" aria-label="Share replay"><i data-icon="share"></i><span>Share</span></button>
     <button id="export" class="box primary" data-action="export" aria-label="Export"><i data-icon="download"></i><span>Export</span></button>
@@ -52,6 +54,7 @@
     </div>
     <article id="commit"></article>
     <div class="map-tools">
+      <button id="zoomReadout" class="zoom-readout" data-action="fit" data-mode="graph" data-tip="Reset zoom (0)" aria-label="Zoom 100%, click to reset"><span class="zr-label">Tiles</span><span class="zr-val">100%</span></button>
       <div class="zoom">
         <button data-action="in" aria-label="Zoom in" data-tip="Zoom in (+)"><i data-icon="plus"></i></button>
         <button data-action="out" aria-label="Zoom out" data-tip="Zoom out (−)"><i data-icon="minus"></i></button>
@@ -59,6 +62,7 @@
       </div>
       <button data-action="full" id="full" aria-label="Focus mode" data-tip="Focus mode (F)"><i data-icon="full"></i></button>
     </div>
+    <div id="zoomHint" class="zoom-hint" aria-hidden="true"><span class="zh-dot"></span><span>Scroll to zoom · File tiles appear closer in</span></div>
     <aside id="drawer" hidden></aside>
   </main>
   <footer id="player">
