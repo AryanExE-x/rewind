@@ -8,6 +8,7 @@ let options={people:true,labels:true,links:true,motion:!matchMedia('(prefers-red
 let menuName='', panel='', expanded=new Set(), noticeTimer=0, exportJob=null;
 
 // Real GitHub OAuth & repository state
+const LIVE_COMMIT_LIMIT=40;
 let auth={checked:false,configured:false,connected:false,user:null,callbackUrl:''};
 let userRepos=[], reposLoaded=false, reposLoading=false, reposError='';
 let liveMeta=null; // {owner, slug} when viewing a live GitHub repo
@@ -117,7 +118,7 @@ async function loadLiveRepo(owner,slug,branch=''){
  pause();closePanel();closeMenu();if(modal.open)modal.close();
  setStageLoading(true,`Loading ${owner}/${slug}`,branch?`Branch: ${branch} · Reading commit history`:'Fetching latest commits and file changes from GitHub');
  try{
-   const qs=new URLSearchParams({limit:'40'});
+   const qs=new URLSearchParams({limit:String(LIVE_COMMIT_LIMIT)});
    if(branch)qs.set('branch',branch);
    const resp=await apiFetch(`/api/github/repos/${encodeURIComponent(owner)}/${encodeURIComponent(slug)}/history?${qs.toString()}`);
    const data=await resp.json().catch(()=>({}));
@@ -144,6 +145,21 @@ async function loadLiveRepo(owner,slug,branch=''){
  }
 }
 
+const timelineArea=$('#timelineArea');
+let timelineScale,timelineWidth=0,timelineStep=compactStep;
+function rangeLabel(n){
+ if(n)return n+' days';
+ return repo.isLive&&repo.total>=LIVE_COMMIT_LIMIT?'Latest '+num(repo.total)+' commits':'All time';
+}
+function updateTimelineRange(){
+ timelineScale=buildTimelineScale(repo,start,end);
+ timelineWidth=0;
+ if(start===end)pause();
+ $('#play').disabled=start===end;
+ const label=rangeLabel(period);
+ $('#range').innerHTML=icon('calendar',16)+'<span>'+label+'</span>'+icon('down');
+ $('#range').setAttribute('aria-label','Timeline range, '+label);
+}
 function initialize(){
  const project=repo.project;
  const liveBadge=project.isLive?'<span class="live-pill">'+(project.private?icon('lock',11):'')+'Live</span>':'';
@@ -151,7 +167,8 @@ function initialize(){
  $('#branch').innerHTML=icon('branch',16)+esc(currentBranch())+icon('down');
  renderAuthHeader();
  $('.speed').innerHTML=speed+'x'+icon('down');
- $('#range').innerHTML=icon('calendar',16)+'<span>All time</span>'+icon('down');
+ timelineStep=compactStep;
+ updateTimelineRange();
  graph.load(repo);graph.resize();redraw();
 }
 function redraw(){
@@ -176,53 +193,66 @@ function redraw(){
  paintTimeline();
 }
 function diffText(c){return `<span class="add">+${num(c.additions)}</span><span class="del">−${num(c.deletions)}</span>`}
-function rangeBounds(){return [byId(start).day,byId(end).day]}
-function fraction(i){
- if(start===end)return 0.5;
- const [a,b]=rangeBounds(),d=byId(i).day;
- if(i===start)return 0;if(i===end)return 1;
- return (d-a+.5)/(b-a+1);
+function drawTimelineLabels(w){
+ const {dates,position}=timelineScale;
+ const rows=[];
+ $('#flags').innerHTML=repo.marks.filter(m=>m.id>=start&&m.id<=end).map(m=>{
+   const x=position(m.id)*w;
+   let row=0;
+   while(row<rows.length&&x-rows[row]<15)row++;
+   rows[row]=x;
+   return `<button style="left:${x}px;--lift:${row*14}px" data-goto="${m.id}" data-tip="${esc(m.name)} · ${fDate(byId(m.id).day,true)}" aria-label="${esc(m.name)}"></button>`;
+ }).join('');
+ const monthly=!repo.isLive&&!period;
+ const year=fAsDate(dates[0].day).getUTCFullYear()!==fAsDate(dates.at(-1).day).getUTCFullYear();
+ const format=new Intl.DateTimeFormat('en-US',{month:'short',day:monthly?undefined:'numeric',year:year?'2-digit':undefined,timeZone:'UTC'});
+ const labels=monthly?dates.filter((d,i)=>!i||fAsDate(d.day).getUTCMonth()!==fAsDate(dates[i-1].day).getUTCMonth()):dates;
+ // Check label edges after clamping them to the track, including at fractional zoom.
+ const ctx=$('#bars').getContext('2d'),style=getComputedStyle($('#ticks'));
+ ctx.font=style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
+ const candidates=labels.map(d=>{
+   const text=format.format(fAsDate(d.day));
+   const width=Math.ceil(ctx.measureText(text).width);
+   const x=monthly?d.left*w:d.center*w-width/2;
+   const left=clamp(x,0,Math.max(0,w-width));
+   return {text,left,right:left+width};
+ });
+ const ticks=[];
+ let right=-Infinity;
+ for(const label of candidates){
+   if(label.left<right+10)continue;
+   if(ticks.length&&label!==candidates.at(-1)&&label.right+10>candidates.at(-1).left)continue;
+   ticks.push(`<span style="left:${label.left}px">${esc(label.text)}</span>`);
+   right=label.right;
+ }
+ $('#ticks').innerHTML=ticks.join('');
 }
 function paintTimeline(){
- const cvs=$('#bars'),r=Math.min(2,devicePixelRatio),w=cvs.clientWidth,h=cvs.clientHeight;
+ const cvs=$('#bars'),r=Math.min(2,devicePixelRatio),h=cvs.clientHeight;
+ const {width:w,barWidth}=timelineScale.layout(timelineArea.clientWidth,timelineStep);
  if(!w||!h)return;
- const [a,b]=rangeBounds(),days=Math.max(1,b-a+1),ratio=fraction(id);
+ const {values,dates,position}=timelineScale;
+ if(w!==timelineWidth){
+   timelineWidth=w;
+   timeline.style.width=w+'px';
+   drawTimelineLabels(w);
+ }
  cvs.width=Math.round(w*r);cvs.height=Math.round(h*r);
- const ctx=cvs.getContext('2d');ctx.scale(r,r);
- const n=Math.max(1,Math.min(days*2,Math.floor(w/4.6))),vals=[];
- for(let i=0;i<n;i++){
-   const low=Math.floor(i*days/n)+a,high=Math.max(low+1,Math.floor((i+1)*days/n)+a);
-   vals.push(repo.daily.slice(low,high).reduce((s,d)=>s+d,0)/(high-low));
+ const ctx=cvs.getContext('2d');ctx.scale(cvs.width/w,cvs.height/h);
+ if(dates.length<=w/60){
+   ctx.fillStyle='rgba(255,255,255,.09)';
+   for(const date of dates.slice(1))ctx.fillRect(Math.round(date.left*w),0,1,h);
  }
- const max=Math.max(1,...vals);
- for(let i=0;i<n;i++){
-   const x=Math.round(i*w/n),bar=Math.max(2,Math.round((vals[i]/max)*(.9*h-3)+3));
-   ctx.fillStyle=x<w*ratio?'#8ea2ff':'#2f2d29';
-   ctx.beginPath();ctx.roundRect(x,h-bar,Math.max(1.5,Math.round((i+1)*w/n)-x-1.6),bar,1.5);ctx.fill();
+ const max=Math.max(1,...values);
+ for(let i=0;i<values.length;i++){
+   const x=position(start+i)*w-barWidth/2;
+   // Compress large diffs so a single import doesn't flatten the other commits.
+   const bar=Math.round(Math.sqrt(values[i]/max)*(.9*h-3)+3);
+   ctx.fillStyle=start+i<=id?'#8ea2ff':'#2f2d29';
+   ctx.beginPath();ctx.roundRect(x,h-bar,barWidth,bar,Math.min(3,barWidth/2));ctx.fill();
  }
- $('#cursor').style.left=ratio*100+'%';
- $('#flags').innerHTML=repo.marks.filter(m=>m.id>=start&&m.id<=end).map(m=>`<button style="left:${fraction(m.id)*100}%" class="${m.id<=id?'past':''}" data-goto="${m.id}" data-tip="${esc(m.name)} · ${fDate(byId(m.id).day,true)}" aria-label="${esc(m.name)}"></button>`).join('');
- const ticks=[];
- if(period===0&&!repo.isLive){
-   const totalSpan=repoDaySpan(repo);
-   for(let m=0;m<12;m+=w<500?2:1){
-     const offset=(Date.UTC(2024,m,1)-repoEpoch(repo))/day/totalSpan;
-     const title=fAsDate(m*31).toLocaleDateString('en-US',{month:'short',timeZone:'UTC'})+(m===0&&w>390?' 2024':'');
-     ticks.push('<span style="position:absolute;left:'+offset*100+'%">'+esc(title)+'</span>');
-   }
- }
- else{
-   const count=Math.min(days,w<520?4:7);
-   if(count<=1){
-     ticks.push(esc(fDate(a,true)));
-   }else{
-     for(let i=0;i<count;i++){
-       const dayOff=a+Math.round(i*(b-a)/(count-1));
-       ticks.push(esc(fAsDate(dayOff).toLocaleDateString('en-US',{month:'short',day:'numeric',year:days>320?'2-digit':undefined,timeZone:'UTC'})));
-     }
-   }
- }
- $('#ticks').innerHTML=(period===0&&!repo.isLive)?ticks.join(''):ticks.map(t=>'<span>'+t+'</span>').join('');
+ $('#cursor').style.left=position(id)*100+'%';
+ for(const flag of $('#flags').children)flag.classList.toggle('past',+flag.dataset.goto<=id);
  timeline.setAttribute('aria-valuenow',id);timeline.setAttribute('aria-valuemin',start);timeline.setAttribute('aria-valuemax',end);
  timeline.setAttribute('aria-valuetext','Commit '+id+' · '+fDate(curr().day));
 }
@@ -234,7 +264,7 @@ function setPeriod(n){
    while(start<end&&byId(start).day<a)start++;
    while(end>start&&byId(end).day>=a+n)end--;
  }
- $('#range').innerHTML=icon('calendar',16)+'<span>'+(n?n+' days':'All time')+'</span>'+icon('down');
+ updateTimelineRange();
  redraw();
 }
 function seek(i,manual=true){
@@ -249,6 +279,7 @@ function playLabel(){
 let last=0,elapsed=0;
 function pause(){if(playing){playing=false;playLabel()}}
 function togglePlay(){
+ if(start===end)return;
  if(playing){pause();return}
  closePanel();hideTip();
  if(id===end)seek(start);
@@ -586,7 +617,8 @@ function openRepoBrowser(){
 initialize();
 requestAnimationFrame(tick);
 if(!navigator.platform.includes('Mac'))$('#search kbd').textContent='Ctrl';
-new ResizeObserver(()=>{if(view==='graph')graph.resize();paintTimeline()}).observe($('#stage'));
+new ResizeObserver(()=>{if(view==='graph')graph.resize()}).observe($('#stage'));
+new ResizeObserver(paintTimeline).observe(timelineArea);
 checkAuthStatus().then(()=>{
  const ghParam=params.get('gh');
  if(ghParam){
@@ -659,7 +691,7 @@ function showMenu(button){
       option('action','signOut',icon('logout',15)+'Sign out');
   },
   speed:()=>smallTitle('Playback speed')+[.25,.5,1,2,5,10].map(s=>option('speed',s,s+'x',s===speed)).join(''),
-  range:()=>smallTitle('Timeline range')+[0,90,30,7].map(n=>option('period',n,n?n+' days':'All time',period===n)).join(''),
+  range:()=>smallTitle(repo.isLive?num(repo.total)+' loaded commit'+(repo.total===1?'':'s'):'Timeline range')+[0,90,30,7].map(n=>option('period',n,rangeLabel(n),period===n)).join(''),
   milestones:()=>smallTitle('Milestones')+repo.marks.map(m=>option('goto',m.id,icon('flag',16)+`<span>${esc(m.name)}<span class="detail">${esc(fDate(byId(m.id).day,true))}</span></span>`,m.id===id)).join(''),
   filters:()=>smallTitle('Show on graph')+toggleSetting('labels','Folder labels')+toggleSetting('people','Contributors')+toggleSetting('links','Dependency links')+'<hr>'+smallTitle('Folders')+
    repo.groups.filter(g=>g.name).map(g=>toggleSetting('g'+g.g,`<span class="row"><span style="color:${g.color}">${icon('folder',16)}</span>${esc(g.name)}</span>`,!options.hidden.includes(g.g))).join('')
@@ -932,6 +964,7 @@ function settings(){
 }
 function help(){
  dialogBox('Using Rewind','help',`<h2>Every codebase has a story.</h2><p>Sign in with GitHub to replay your own repositories and read real source code, or explore sample histories.</p>
+ <p>Each timeline bar represents one commit. Taller bars mean more lines changed. Scroll up over the timeline to widen the bars, or down to bring them closer together.</p>
  <p>Scroll to zoom into crisp file tiles. Click any file to inspect its revision history and source code, or press play to watch commits arrive.</p><hr>${[['Play or pause','Space'],['Step one commit','← / →'],['Search','Ctrl / ⌘ K'],['Zoom in or out','+ / −'],['Fit graph','0'],['Focus mode','F'],['Close panel','Esc']].map(([label,key])=>`<div class="row" style="margin-top:11px">${label}<span class="fill"></span><kbd>${key}</kbd></div>`).join('')}<button class="box wide" data-action="about">About Rewind</button>`);
 }
 function about(){
@@ -1186,13 +1219,23 @@ space.addEventListener('lostpointercapture',e=>{
  pointers.delete(e.pointerId);if(!pointers.size)endDrag();
 });
 window.addEventListener('blur',endDrag);
-let scrubbing=false,pendingScrub=0,scrubFrame=0;
+let scrubbing=false,pendingScrub=0,scrubFrame=0,timelineFrame=0;
+// Listen on the entire row so shrinking the track doesn't move it out of reach.
+timelineArea.addEventListener('wheel',e=>{
+ if(!e.deltaY||e.ctrlKey||e.metaKey||scrubbing)return;
+ e.preventDefault();
+ hideTip();
+ const available=timelineArea.clientWidth;
+ const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?available:1);
+ const {step}=timelineScale.layout(available,timelineStep);
+ const next=timelineScale.layout(available,step*Math.exp(-delta*.0025));
+ // Once fully expanded, keep fitting the window as its size changes.
+ timelineStep=next.step===next.maxStep?Infinity:next.step;
+ if(!timelineFrame)timelineFrame=requestAnimationFrame(()=>{timelineFrame=0;paintTimeline()});
+},{passive:false});
 function timeAt(e){
- const rect=timeline.getBoundingClientRect(),[a,b]=rangeBounds(),p=clamp((e.clientX-rect.left)/rect.width,0,1),d=a+(b-a+1)*p;
- let i=start;
- while(i<end&&byId(i).day<Math.floor(d))i++;
- let j=i;while(j<end&&byId(j+1).day===byId(i).day)j++;
- return clamp(i+Math.floor((d-Math.floor(d))*(j-i+1)),start,end);
+ const rect=timeline.getBoundingClientRect();
+ return timelineScale.commitAt(clamp((e.clientX-rect.left)/rect.width,0,1));
 }
 function scrub(e){
  const next=timeAt(e);
@@ -1203,7 +1246,9 @@ function scrub(e){
      scrubFrame=0;
    });
  }
- showTip(fDate(byId(next).day,true)+' · '+num(next),e.clientX,timeline.getBoundingClientRect().top+2);
+ const c=byId(next);
+ const changes=' · +'+num(c.additions)+' −'+num(c.deletions);
+ showTip(fDate(c.day,true)+' · Commit '+num(next)+changes,e.clientX,$('#player').getBoundingClientRect().top);
 }
 timeline.onpointerdown=e=>{
  if(e.target.closest('button'))return;

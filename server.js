@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { existsSync } from 'node:fs';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import path from 'path';
@@ -42,8 +43,12 @@ const GITHUB_SCOPE = 'read:user repo';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const envFile = path.join(__dirname, '.env');
+if (existsSync(envFile)) process.loadEnvFile(envFile);
+
 const distDir = path.join(__dirname, 'dist');
 const port = Number(process.env['PORT']) || 3000;
+const host = process.env['HOST'] || '0.0.0.0';
 
 const app = express();
 // Required so Express respects X-Forwarded-Proto from Nginx and keeps Secure cookies
@@ -423,6 +428,6 @@ app.use((req, res, next) => {
   next();
 });
 
-app.listen(port, '0.0.0.0', () => {
-  console.log(`Rewind server running at http://0.0.0.0:${port}`);
+app.listen(port, host, () => {
+  console.log(`Rewind server running at http://${host}:${port}`);
 });

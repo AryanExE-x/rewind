@@ -54,6 +54,48 @@ const repoEpoch=r=>typeof r?.epoch==='number'?r.epoch:epoch;
 const repoDaySpan=r=>typeof r?.daySpan==='number'?Math.max(1,r.daySpan):366;
 const asDate=(d,targetRepo)=>new Date(repoEpoch(targetRepo)+d*day);
 const dateText=(d,short=false,targetRepo)=>asDate(d,targetRepo).toLocaleDateString('en-US',{month:short?'short':'long',day:'numeric',year:'numeric',timeZone:'UTC'});
+
+// A day boundary takes a little extra space without inserting empty commit slots.
+const compactStep=4.8;
+function buildTimelineScale(repo,start,end){
+ const {commits}=repo,dayGap=.35;
+ const positions=[],values=[],dates=[];
+ let slots=0;
+ for(let i=start;i<=end;){
+   const d=commits[i].day;
+   let next=i+1;
+   while(next<=end&&commits[next].day===d)next++;
+   if(i>start)slots+=dayGap;
+   dates.push({day:d,left:i===start?0:slots-dayGap/2,center:slots+(next-i)/2});
+   for(let j=i;j<next;j++){
+     positions.push(slots+.5);
+     values.push(commits[j].additions+commits[j].deletions);
+     slots++;
+   }
+   i=next;
+ }
+ // All renderers and pointer input use the same normalized coordinates.
+ for(const date of dates){date.left/=slots;date.center/=slots}
+ const position=i=>positions[i-start]/slots;
+ function commitAt(p){
+   let lo=start,hi=end;
+   while(lo<hi){
+     const mid=(lo+hi)>>1;
+     if(p<(position(mid)+position(mid+1))/2)hi=mid;
+     else lo=mid+1;
+   }
+   return lo;
+ }
+ function layout(available,requestedStep=compactStep){
+   const maxStep=available/slots,minStep=Math.min(3,maxStep*.6);
+   const step=clamp(requestedStep,minStep,maxStep);
+   const width=step===maxStep?available:slots*step;
+   const barWidth=Math.min(step*.68,2+step/3);
+   return {step,maxStep,width,barWidth};
+ }
+ return {values,dates,position,commitAt,layout};
+}
+
 function personOf(id,targetRepo){
   if(targetRepo?.isLive&&Array.isArray(targetRepo.people)){
     const p=targetRepo.people[id];

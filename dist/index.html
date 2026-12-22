@@ -79,11 +79,13 @@
       <button id="milestones" class="plain" data-menu="milestones" aria-label="Milestones"><i data-icon="flag"></i><span>Milestones</span><i data-icon="down"></i></button>
       <button id="range" class="box" data-menu="range"></button>
     </div>
-    <div id="timeline" tabindex="0" role="slider" aria-label="Repository timeline" aria-valuemin="1">
-      <canvas id="bars"></canvas>
-      <div id="flags"></div>
-      <div id="cursor"></div>
-      <div id="ticks"></div>
+    <div id="timelineArea">
+      <div id="timeline" tabindex="0" role="slider" aria-label="Repository timeline" aria-valuemin="1" aria-description="One bar per commit. Height shows lines changed. Scroll up to widen bars or down to narrow them.">
+        <canvas id="bars"></canvas>
+        <div id="flags"></div>
+        <div id="cursor"></div>
+        <div id="ticks"></div>
+      </div>
     </div>
   </footer>
 </div>
