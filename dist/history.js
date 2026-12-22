@@ -1,5 +1,13 @@
 'use strict';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n)), num=n=>n.toLocaleString('en-US');
+const esc=s=>String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const safeHttps=url=>{if(typeof url!=='string'||!url)return '';try{const u=new URL(url);return u.protocol==='https:'?u.href:''}catch{return ''}};
+function initialsOf(name){
+  const parts=String(name||'?').trim().split(/\s+/).filter(Boolean);
+  if(!parts.length)return '?';
+  if(parts.length===1)return parts[0].slice(0,2).toUpperCase();
+  return (parts[0][0]+parts[parts.length-1][0]).toUpperCase();
+}
 function seeded(seed){
   return ()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296};
 }
@@ -42,8 +50,19 @@ const subjects=[
  ['build benchmarks','startup measurements','performance traces','route timing reports','benchmark fixtures']
 ];
 const day=86400000, epoch=Date.UTC(2024,0,1);
-const asDate=d=>new Date(epoch+d*day);
-const dateText=(d,short=false)=>asDate(d).toLocaleDateString('en-US',{month:short?'short':'long',day:'numeric',year:'numeric',timeZone:'UTC'});
+const repoEpoch=r=>typeof r?.epoch==='number'?r.epoch:epoch;
+const repoDaySpan=r=>typeof r?.daySpan==='number'?Math.max(1,r.daySpan):366;
+const asDate=(d,targetRepo)=>new Date(repoEpoch(targetRepo)+d*day);
+const dateText=(d,short=false,targetRepo)=>asDate(d,targetRepo).toLocaleDateString('en-US',{month:short?'short':'long',day:'numeric',year:'numeric',timeZone:'UTC'});
+function personOf(id,targetRepo){
+  if(targetRepo?.isLive&&Array.isArray(targetRepo.people)){
+    const p=targetRepo.people[id];
+    if(p)return {name:p.name||p.login||'Contributor',login:p.login||'',avatarUrl:safeHttps(p.avatarUrl),htmlUrl:safeHttps(p.htmlUrl),isLive:true};
+  }
+  const name=people[id]||'Contributor';
+  return {name,login:'',avatarUrl:'',htmlUrl:'',isLive:false};
+}
+function personName(id,targetRepo){return personOf(id,targetRepo).name}
 function buildHistory(projectIndex=0,branch=0){
  const project=projects[projectIndex], rand=seeded(project.seed*1000+branch*459);
  const total=Math.round(project.total*[1,.83,.61][branch]), focus=branch?Math.round(total*.68):project.focus;
@@ -96,8 +115,22 @@ function buildHistory(projectIndex=0,branch=0){
  }
  return {project,branch,total,focus,marks,groups,files,commits,daily,projectIndex};
 }
-function face(id,size=32){
-  if(id>=9)return '<span class="face initials" aria-hidden="true" style="--size:'+size+'px">'+people[id].split(' ').map(p=>p[0]).join('')+'</span>';
-  const pos=id%9;
-  return '<span class="face" style="--size:'+size+'px;background-position:'+((pos%3)*50)+'% '+(Math.floor(pos/3)*50)+'%"></span>';
+function face(id,size=32,targetRepo){
+  if(targetRepo?.isLive){
+    const p=personOf(id,targetRepo);
+    if(p.avatarUrl){
+      return '<img class="face live-face" src="'+esc(p.avatarUrl)+'" alt="" loading="lazy" referrerpolicy="no-referrer" style="--size:'+size+'px;width:'+size+'px;height:'+size+'px">';
+    }
+    return '<span class="face initials" aria-hidden="true" style="--size:'+size+'px">'+esc(initialsOf(p.name))+'</span>';
+  }
+  const palette=['#8ea2ff','#b9a3f2','#5fd99a','#d9c06a','#f08a7e','#6ec9d6'];
+  const c=palette[Math.abs(id)%palette.length];
+  return '<span class="face initials" aria-hidden="true" style="--size:'+size+'px;color:'+c+';background:'+c+'22;box-shadow:inset 0 0 0 1px '+c+'55">'+esc(initialsOf(people[id]))+'</span>';
+}
+function avatarBadge(user,size=32){
+  const url=safeHttps(user?.avatarUrl);
+  if(url){
+    return '<img class="face live-face" src="'+esc(url)+'" alt="" loading="lazy" referrerpolicy="no-referrer" style="--size:'+size+'px;width:'+size+'px;height:'+size+'px">';
+  }
+  return '<span class="face initials" aria-hidden="true" style="--size:'+size+'px">'+esc(initialsOf(user?.name||user?.login||'GH'))+'</span>';
 }

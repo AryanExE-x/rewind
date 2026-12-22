@@ -50,7 +50,8 @@ function fileBaseName(path){
 }
 function fileSubdir(path){
  const parts=path.split('/');
- return parts.length>=3?parts[1]:'';
+ if(parts.length>=3)return parts[1];
+ return '';
 }
 function fileExtBadge(path){
  if(path.endsWith('.test.ts')||path.endsWith('.spec.ts'))return 'TST';
@@ -273,7 +274,6 @@ class Constellation{
   this.surgeAnims=[];
   this.lastVisibleIds=null;
   this.lastCommitId=null;
-  this.portraitImage=new Image();this.portraitImage.src='./assets/contributors.webp';
  }
  tileFade(){
    if(this.scale<=TILE_ZOOM_START)return 0;
@@ -297,7 +297,7 @@ class Constellation{
    this.birthAnims.clear();
    this.pulseAnims.clear();
    this.surgeAnims=[];
-   this.dom.innerHTML=repo.groups.map(group=>'<button class="tag" style="--c:'+group.color+'" data-group="'+group.g+'">'+icon('folder',14)+group.name+'</button>').join('')+
+   this.dom.innerHTML=repo.groups.map(group=>'<button class="tag" style="--c:'+group.color+'" data-group="'+group.g+'"'+(group.name?'':' hidden')+'>'+icon('folder',14)+esc(group.name)+'</button>').join('')+
     [0,1,2,3].map(g=>'<button class="person" style="--c:'+colors[g]+'"></button>').join('');
    this.labels=[...this.dom.querySelectorAll('.tag')];this.avatars=[...this.dom.querySelectorAll('.person')];
    this.layout();
@@ -313,7 +313,12 @@ class Constellation{
  }
  layout(){
    if(!this.repo||!this.w)return;
-   const rand=seeded(184+this.repo.projectIndex*78),leg=this.mobile?portraitLayout:wideLayout;
+   let seedNum=184+Math.max(0,this.repo.projectIndex)*78;
+   if(this.repo.isLive){
+     const key=(this.repo.project.org+'/'+this.repo.project.slug);
+     for(let i=0;i<key.length;i++)seedNum=(seedNum*31+key.charCodeAt(i))>>>0;
+   }
+   const rand=seeded(seedNum),leg=this.mobile?portraitLayout:wideLayout;
    const unit=Math.min(this.w,(this.mobile?1:2.04)*this.h)/100;
    this.groups=leg.map(([x,y,children],g)=>{
      const root=this.xy(x,y),col=rgb(colors[g]),group={root,col,leaves:[],branches:[],g};
@@ -327,7 +332,8 @@ class Constellation{
        group.branches.push(branch);
      }
      const len=children.length;
-     for(const f of this.repo.groups[g].files){
+     const groupFiles=this.repo.groups[g]?.files||[];
+     for(const f of groupFiles){
        const i=f.k%len,branch=group.branches[i],u=Math.floor(f.k/len),sub=branch.sub[u%6];
        const r1=branch.span*(.32+rand()*.76);
        const angle=rand()*6.283;
@@ -507,7 +513,8 @@ class Constellation{
 
    for(const [g,group] of this.groups.entries()){
      const {root,col,leaves,branches}=group,label=this.labels[g];
-     label.hidden=!enabled(g)||!o.labels;
+     const groupName=this.repo.groups[g]?.name||'';
+     label.hidden=!enabled(g)||!o.labels||!groupName;
      if(!enabled(g))continue;
      const core=pr(root);
      const n=commit.counts[g],size=g>0?.86:1;
@@ -611,14 +618,17 @@ class Constellation{
    const hideAvatarsForTiles=tileFade>0.38;
    this.avatars.forEach((el,g)=>{
      const person=this.actor(g);
-     el.hidden=hideAvatarsForTiles||!o.people||!enabled(g)||person===null||commit.id<g*44||this.mobile&&g===3;
+     const minCommitForAvatar=this.repo.isLive?1:g*44;
+     el.hidden=hideAvatarsForTiles||!o.people||!enabled(g)||person===null||commit.id<minCommitForAvatar||this.mobile&&g===3;
      if(el.hidden)return;
      this.shownUsers.add(person);
      const pos=positions[g],time=commit.id/75;
      const p=pr(this.xy(pos[0]+Math.sin(time+g)*1.3,pos[1]+Math.cos(time+g)*2.0));
      el.style.left=p.x+'px';el.style.top=p.y+'px';
-     if(el.dataset.user!==String(person)){
-       el.dataset.user=person;el.dataset.tip=people[person];el.setAttribute('aria-label',people[person]);el.innerHTML=face(person,w<970?24:30);
+     const pName=personName(person,this.repo);
+     const uKey=(this.repo.isLive?'L:':'S:')+person;
+     if(el.dataset.userKey!==uKey){
+       el.dataset.userKey=uKey;el.dataset.user=person;el.dataset.tip=pName;el.setAttribute('aria-label',pName);el.innerHTML=face(person,w<970?24:30,this.repo);
      }
      const group=this.groups[g],near=group.leaves.slice(0,commit.counts[g]).map(t=>pr(t)).sort((a,b)=>Math.hypot(p.x-a.x,p.y-a.y)-Math.hypot(p.x-b.x,p.y-b.y));
      for(const ix of [2,10]){
@@ -752,10 +762,17 @@ class Constellation{
  }
 
  actor(g){
+    if(this.repo?.isLive){
+      for(let i=this.commit.id;i>=1;i--){
+        const c=this.repo.commits[i];
+        if(c&&c.g===g&&!this.shownUsers.has(c.author))return c.author;
+      }
+      return null;
+    }
     const fav=[2,1,3,4];
     if(this.commit.id===this.repo.focus)return fav[g];
     for(let i=this.commit.id;i>Math.max(0,this.commit.id-72);i--){
-      const c=this.repo.commits[i];if(c.g===g&&c.author<9&&!this.shownUsers.has(c.author))return c.author;
+      const c=this.repo.commits[i];if(c&&c.g===g&&c.author<9&&!this.shownUsers.has(c.author))return c.author;
     }
     return null;
  }

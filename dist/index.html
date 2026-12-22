@@ -15,7 +15,7 @@
 <body>
 <div id="app">
   <header id="top">
-    <button class="brand" aria-label="Rewind home" data-action="home"><span class="brand-mark"><img src="./assets/rewind.svg" alt=""></span><span>Rewind</span></button>
+    <button class="brand" aria-label="Rewind home" data-action="home"><span class="brand-mark"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12.2 6.4 5.8 12l6.4 5.6V6.4Zm6.4 0-6.4 5.6 6.4 5.6V6.4Z" fill="#161513"/></svg></span><span>Rewind</span></button>
     <i class="vline"></i>
     <button id="repo" class="plain" aria-label="Select repository" data-menu="repo"></button>
     <button id="branch" class="box" data-menu="branch"></button>
@@ -24,7 +24,8 @@
     <i class="vline actionsplit"></i>
     <button id="share" class="box" data-action="share" aria-label="Share replay"><i data-icon="share"></i><span>Share</span></button>
     <button id="export" class="box primary" data-action="export" aria-label="Export"><i data-icon="download"></i><span>Export</span></button>
-    <button id="profile" aria-label="Profile" data-menu="profile"></button>
+    <button id="authBtn" class="box gh-signin" data-action="connectGitHub" aria-label="Sign in with GitHub"><i data-icon="github"></i><span>Sign in</span></button>
+    <button id="profile" aria-label="GitHub account" data-menu="profile" hidden></button>
   </header>
   <nav id="rail" aria-label="Workspace">
     <button class="current" data-action="replay" data-tip="Replay" aria-label="Replay"><i data-icon="graph"></i></button>
@@ -63,6 +64,7 @@
       <button data-action="full" id="full" aria-label="Focus mode" data-tip="Focus mode (F)"><i data-icon="full"></i></button>
     </div>
     <div id="zoomHint" class="zoom-hint" aria-hidden="true"><span class="zh-dot"></span><span>Scroll to zoom · File tiles appear closer in</span></div>
+    <div id="loading" class="stage-loading" hidden><div class="sl-card"><span class="sl-spinner" aria-hidden="true"></span><div><strong id="loadingTitle">Loading repository…</strong><small id="loadingSub">Fetching commits and file tree from GitHub</small></div></div></div>
     <aside id="drawer" hidden></aside>
   </main>
   <footer id="player">

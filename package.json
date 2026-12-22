@@ -6,10 +6,11 @@
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
-    "build": "node --check server.js",
-    "lint": "node --check server.js && node --check dist/app.js && node --check dist/graph.js && node --check dist/history.js && node --check dist/icons.js"
+    "build": "node --check server.js && node --check server/oauthHelpers.js && node --check server/githubApi.js",
+    "lint": "node --check server.js && node --check server/oauthHelpers.js && node --check server/githubApi.js && node --check dist/app.js && node --check dist/graph.js && node --check dist/history.js && node --check dist/icons.js"
   },
   "dependencies": {
+    "cookie-parser": "^1.4.7",
     "express": "^5.3.0"
   }
 }

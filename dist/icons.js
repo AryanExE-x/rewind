@@ -30,7 +30,12 @@ const paths={
  sparkle:'<path d="M10 4c1.4 7 2 7.6 9 9-7 1.4-7.6 2-9 9-1.4-7-2-7.6-9-9 7-1.4 7.6-2 9-9ZM19 1v6m-3-3h6"/>',
  close:'M6 6l12 12M6 18 18 6',check:'m5 12 4.5 4.5L20 6',movie:'M3 10h18v9q0 2-2 2H5q-2 0-2-2zM3 10 2 6l18-4 1 4zM7 5l3 3m3-4 3 3',
  image:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="1.4"/><path d="m4 19 6-6 2 2 4-5 5 5"/>',
- lock:'<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/>'
+ lock:'<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/>',
+ code:'<path d="m8 9-4 3 4 3m8-6 4 3-4 3m-3-9-2 12"/>',
+ logout:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4m7 14 5-5-5-5m5 5H9"/>',
+ external:'<path d="M14 3h7v7m0-7L10 14m-2-7H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/>',
+ globe:'<circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5a14 14 0 0 1 0 19m0-19a14 14 0 0 0 0 19"/>',
+ refresh:'<path d="M21 12a9 9 0 1 1-2.64-6.36L21 8m0-5v5h-5"/>'
 };
 function icon(name,size=18){
   const body=paths[name];
